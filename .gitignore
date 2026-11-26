@@ -46,3 +46,7 @@ yarn-error.*
 # Firebase config files (added when the client shares them)
 /firebase/*.json
 /firebase/*.plist
+
+# Local AI assistant settings (not part of the app)
+.claude/
+CLAUDE.md
