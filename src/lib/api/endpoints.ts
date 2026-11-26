@@ -4,15 +4,19 @@
 // Response types are filled in as each screen is built (Phase 1 onwards).
 
 import { apiFetch, toQuery } from './client';
-import type { AuthUser, Role } from '../auth/types';
+import type { AuthUser, Profile, Role } from '../auth/types';
+import type { SellerTaxIdRule } from '../kyc';
 
 type Params = Record<string, string | number | boolean | undefined | null>;
 
-export type LoginResponse = { accessToken: string; user: AuthUser };
+/** `refreshToken` comes from the updated backend (mobile-app branch); older servers leave it out. */
+export type LoginResponse = { accessToken: string; refreshToken?: string; user: AuthUser };
+export type GoogleLoginResponse = LoginResponse & { isNewUser?: boolean };
+export type ProfileUpdate = { name?: string; city?: string; pincode?: string; avatarUrl?: string };
 export type OrderChannel = 'TAKEAWAY' | 'DELIVERY' | 'DINE_IN' | 'SERVICE' | 'BOOKING';
 export type PaymentMethod = 'ONLINE' | 'COD';
 export type GlowLevel = 'VIVID' | 'SUBTLE' | 'MINIMAL';
-export type SellerTaxIdRule = 'EITHER' | 'BOTH_OPTIONAL' | 'BOTH_REQUIRED' | 'GST_REQUIRED' | 'PAN_REQUIRED';
+export type { SellerTaxIdRule };
 
 export type RegisterBody = {
   name: string;
@@ -39,7 +43,12 @@ export const api = {
   auth: {
     login: (email: string, password: string) =>
       apiFetch<LoginResponse>('/auth/login', { method: 'POST', body: { email, password }, anonymous: true }),
-    register: (body: RegisterBody) => apiFetch('/auth/register', { method: 'POST', body, anonymous: true }),
+    register: (body: RegisterBody) =>
+      apiFetch<{ email: string; message: string }>('/auth/register', { method: 'POST', body, anonymous: true }),
+    google: (idToken: string) =>
+      apiFetch<GoogleLoginResponse>('/auth/google', { method: 'POST', body: { idToken }, anonymous: true }),
+    refresh: (refreshToken: string) =>
+      apiFetch<LoginResponse>('/auth/refresh', { method: 'POST', body: { refreshToken }, anonymous: true, noRefresh: true }),
     verifyOtp: (email: string, otp: string) =>
       apiFetch<LoginResponse>('/auth/verify-otp', { method: 'POST', body: { email, otp }, anonymous: true }),
     resendOtp: (email: string) => apiFetch('/auth/resend-otp', { method: 'POST', body: { email }, anonymous: true }),
@@ -54,8 +63,21 @@ export const api = {
   },
 
   users: {
-    me: () => apiFetch<AuthUser & Record<string, unknown>>('/users/me'),
+    me: () => apiFetch<Profile>('/users/me'),
+    updateMe: (body: ProfileUpdate) => apiFetch<Profile>('/users/me', { method: 'PATCH', body }),
     ackWarning: () => apiFetch('/users/me/ack-warning', { method: 'POST' }),
+  },
+
+  uploads: {
+    /** A resized photo (data URL) → public Supabase Storage URL. */
+    image: (folder: 'avatars', dataUrl: string) =>
+      apiFetch<{ url: string }>('/uploads/image', { method: 'POST', body: { folder, dataUrl } }),
+  },
+
+  devices: {
+    register: (token: string, platform: 'android' | 'ios') =>
+      apiFetch('/devices', { method: 'POST', body: { token, platform } }),
+    remove: (token: string) => apiFetch('/devices/remove', { method: 'POST', body: { token } }),
   },
 
   settings: {

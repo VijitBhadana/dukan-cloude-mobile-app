@@ -63,6 +63,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ],
     'expo-font',
     'expo-secure-store',
+    // Google Sign-In: Android reads the OAuth clients from google-services.json.
+    '@react-native-google-signin/google-signin',
+    // Push token (FCM) for orders / chat / delivery alerts. Colour = website brand blue.
+    ['expo-notifications', { color: '#007AFF' }],
     'expo-image',
     [
       'expo-location',

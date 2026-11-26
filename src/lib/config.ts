@@ -32,4 +32,7 @@ export const API_URL = resolveApiUrl();
 /** Public website — used for share links and the legal pages. */
 export const SITE_URL = (process.env.EXPO_PUBLIC_SITE_URL || 'https://dukancloude.com').replace(/\/+$/, '');
 
-export const APP_VERSION = Constants.expoConfig?.version ?? '1.0.0';
+/** Web OAuth client of the Firebase project — Google returns ID tokens for this audience. */
+export const GOOGLE_WEB_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || '';
+
+export const APP_VERSION =Constants.expoConfig?.version ?? '1.0.0';

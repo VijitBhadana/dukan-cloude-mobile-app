@@ -16,6 +16,7 @@ import { useEffect, useMemo } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useAuth } from '@/lib/auth/store';
 import { queryClient } from '@/lib/query-client';
+import { useThemePreference } from '@/lib/theme/preference';
 import { ThemeProvider, useTheme } from '@/lib/theme/theme-provider';
 
 // Keep the splash up until fonts and the saved login session are ready.
@@ -36,6 +37,7 @@ export default function RootLayout() {
 
   useEffect(() => {
     void useAuth.getState().hydrate();
+    void useThemePreference.getState().load();
   }, []);
 
   useEffect(() => {

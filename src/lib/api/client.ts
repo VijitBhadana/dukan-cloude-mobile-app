@@ -1,7 +1,8 @@
 // Fetch wrapper around the NestJS backend — the app's version of frontend/lib/api.ts.
 // Differences from the website: the login token is attached automatically from the
-// auth store (kept in the phone's encrypted keychain), and a 401/403 on a signed-in
-// request signs the user out, like the website does when an account is suspended.
+// auth store (kept in the phone's encrypted keychain). When it has run out (401), the
+// refresh token buys a new one and the request is retried once; only if that fails is
+// the user signed out — like the website does when an account is suspended.
 
 import { API_URL } from '../config';
 
@@ -13,6 +14,8 @@ export type ApiOptions = {
   /** Skip the Authorization header even when signed in (public endpoints). */
   anonymous?: boolean;
   signal?: AbortSignal;
+  /** Don't try the refresh token on a 401 (the refresh call itself). */
+  noRefresh?: boolean;
 };
 
 /** Carries the backend's real error message (e.g. "Email already registered"). */
@@ -30,15 +33,34 @@ export class ApiError extends Error {
 // The auth store registers these, so this file doesn't import the store (no cycle).
 let getToken: () => string | null = () => null;
 let onUnauthorized: () => void = () => {};
+let refreshSession: () => Promise<boolean> = async () => false;
 
-export function configureApiAuth(opts: { getToken: () => string | null; onUnauthorized: () => void }) {
+export function configureApiAuth(opts: {
+  getToken: () => string | null;
+  onUnauthorized: () => void;
+  /** Gets a new access token with the refresh token; true if it worked. */
+  refreshSession: () => Promise<boolean>;
+}) {
   getToken = opts.getToken;
   onUnauthorized = opts.onUnauthorized;
+  refreshSession = opts.refreshSession;
 }
 
 const TIMEOUT_MS = 30_000; // Render's free server can take a while to wake up.
 
 export async function apiFetch<T = unknown>(path: string, opts: ApiOptions = {}): Promise<T> {
+  try {
+    return await request<T>(path, opts);
+  } catch (err) {
+    const signedIn = !opts.anonymous && !!getToken();
+    if (!(err instanceof ApiError) || err.status !== 401 || !signedIn || opts.noRefresh) throw err;
+    if (await refreshSession()) return request<T>(path, { ...opts, noRefresh: true });
+    onUnauthorized();
+    throw err;
+  }
+}
+
+async function request<T>(path: string, opts: ApiOptions): Promise<T> {
   const token = opts.anonymous ? null : getToken();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
@@ -73,8 +95,10 @@ export async function apiFetch<T = unknown>(path: string, opts: ApiOptions = {})
     } catch {
       // body wasn't JSON — keep the raw text
     }
-    // An expired token, or a suspended / removed account (403 on /users/me), ends the session.
-    if (token && (res.status === 401 || (res.status === 403 && path === '/users/me'))) onUnauthorized();
+    // A suspended / removed account (403 on /users/me) ends the session. A 401 is handled in
+    // apiFetch: refresh first, sign out only if that fails too.
+    if (token && res.status === 403 && path === '/users/me') onUnauthorized();
+    if (token && res.status === 401 && opts.noRefresh) onUnauthorized();
     throw new ApiError(res.status, message || `Request failed (${res.status})`, code);
   }
 
