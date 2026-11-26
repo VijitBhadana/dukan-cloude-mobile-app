@@ -39,3 +39,10 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# env with real values (keep .env.example)
+.env
+
+# Firebase config files (added when the client shares them)
+/firebase/*.json
+/firebase/*.plist
