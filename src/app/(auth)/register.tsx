@@ -1,5 +1,4 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useQuery } from '@tanstack/react-query';
 import { Link, router, useLocalSearchParams } from 'expo-router';
 import {
   Bike,
@@ -19,9 +18,8 @@ import {
 } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { useController, useForm, type Control } from 'react-hook-form';
-import { Alert, KeyboardAvoidingView, Platform, Pressable, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, View } from 'react-native';
 import { FormInput } from '@/components/form-input';
-import { GoogleButton, OrDivider } from '@/components/google-button';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { ChipSelect, ChoiceCards } from '@/components/ui/choice-cards';
@@ -31,16 +29,8 @@ import { PhotoField } from '@/components/ui/photo-field';
 import { Screen } from '@/components/ui/screen';
 import { Heading, MutedText, Text } from '@/components/ui/text';
 import { api } from '@/lib/api/endpoints';
-import {
-  emptyRegisterForm,
-  registerSchema,
-  taxIdRequirement,
-  type RegisterForm,
-  type SignUpRole,
-} from '@/lib/auth/register-schema';
-import { useAuth } from '@/lib/auth/store';
-import { DEFAULT_TAX_ID_RULE, VEHICLE_TYPES, digitsOnly, formatAadhaar, upperAlnum } from '@/lib/kyc';
-import { goHome } from '@/lib/roles';
+import { emptyRegisterForm, registerSchema, type RegisterForm, type SignUpRole } from '@/lib/auth/register-schema';
+import { VEHICLE_TYPES, digitsOnly, formatAadhaar, upperAlnum } from '@/lib/kyc';
 import { useTheme } from '@/lib/theme/theme-provider';
 
 const ROLES = [
@@ -55,7 +45,7 @@ const ROLE_LABEL: Record<SignUpRole, string> = { BUYER: 'Buyer', SELLER: 'Seller
 const WHY: Record<'SELLER' | 'DELIVERY', string[]> = {
   SELLER: [
     'Aadhaar proves you are a real person. Your full number is never stored — only a locked code and the last 4 digits.',
-    'GST or PAN verifies your business and builds buyer trust.',
+    'GST is optional — adding it keeps the marketplace tax-compliant and builds buyer trust.',
     'Your details are used only for security — never sold, never shown to buyers.',
   ],
   DELIVERY: [
@@ -100,19 +90,14 @@ function WhyWeAsk({ role }: { role: 'SELLER' | 'DELIVERY' }) {
   );
 }
 
+// Accounts — buyer, seller or delivery — are only created with this form (details + email OTP).
+// "Continue with Google" lives on the login screen and only opens an account that already exists.
 export default function Register() {
-  const loginWithGoogle = useAuth((s) => s.loginWithGoogle);
   // "/register?role=SELLER" opens the form with that role picked (e.g. from a "Start selling" link).
   const params = useLocalSearchParams<{ role?: string }>();
   const initialRole: SignUpRole = params.role === 'SELLER' || params.role === 'DELIVERY' ? params.role : 'BUYER';
   const [error, setError] = useState('');
-  const [googleLoading, setGoogleLoading] = useState(false);
-  const [sellerNoticeShown, setSellerNoticeShown] = useState(false);
-
-  // The admin's rule for GST / PAN at seller sign-up (the backend enforces it on submit too).
-  const { data: kyc } = useQuery({ queryKey: ['settings', 'seller-kyc'], queryFn: api.settings.sellerKyc, staleTime: 5 * 60_000 });
-  const taxIdRule = kyc?.taxIdRule ?? DEFAULT_TAX_ID_RULE;
-  const schema = useMemo(() => registerSchema(taxIdRule), [taxIdRule]);
+  const schema = useMemo(() => registerSchema(), []);
 
   const {
     control,
@@ -122,10 +107,7 @@ export default function Register() {
     formState: { isSubmitting },
   } = useForm<RegisterForm>({ resolver: zodResolver(schema), defaultValues: { ...emptyRegisterForm, role: initialRole } });
   const role = watch('role');
-  const gstin = watch('gstin');
-  const pan = watch('pan');
   const vehicleType = watch('vehicleType');
-  const need = taxIdRequirement(taxIdRule, gstin, pan);
 
   const aadhaarImage = useController({ control, name: 'aadhaarImage' });
   const licenseImage = useController({ control, name: 'licenseImage' });
@@ -134,15 +116,6 @@ export default function Register() {
   function pickRole(next: SignUpRole) {
     setValue('role', next);
     setError('');
-    // Like the website: when GST and PAN are both optional, tell new sellers Aadhaar is enough.
-    if (next === 'SELLER' && taxIdRule === 'BOTH_OPTIONAL' && !sellerNoticeShown) {
-      setSellerNoticeShown(true);
-      Alert.alert(
-        "Don't have GST or PAN?",
-        'No problem — you can create your seller account with just your Aadhaar card and start selling right away. Later on, we will ask for your GST and PAN for verification.',
-        [{ text: 'Got it' }],
-      );
-    }
   }
 
   const onSubmit = handleSubmit(
@@ -157,7 +130,7 @@ export default function Register() {
           password: v.password,
           phone: v.phone || undefined,
           role: v.role,
-          ...(isSeller ? { aadhaar: v.aadhaar, gstin: v.gstin || undefined, pan: v.pan || undefined } : {}),
+          ...(isSeller ? { aadhaar: v.aadhaar, gstin: v.gstin || undefined } : {}),
           ...(isDelivery
             ? {
                 aadhaar: v.aadhaar,
@@ -178,45 +151,18 @@ export default function Register() {
     () => setError('Please fix the highlighted fields above.'),
   );
 
-  async function onGoogle() {
-    setError('');
-    setGoogleLoading(true);
-    try {
-      const result = await loginWithGoogle();
-      if (result) goHome(result.user.role);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not sign up with Google.');
-    } finally {
-      setGoogleLoading(false);
-    }
-  }
-
   const gstField = (
     <FormInput
       control={control}
       name="gstin"
-      label={need.gst ? 'GST number *' : 'GST number'}
-      hint={taxIdRule === 'EITHER' ? 'No GST? Add your PAN instead' : need.gst ? 'Required' : 'Optional'}
+      label="GST number"
+      hint="Optional"
       icon={Receipt}
       placeholder="22ABCDE1234F1Z5"
       autoCapitalize="characters"
       autoCorrect={false}
       maxLength={15}
       clean={(t) => upperAlnum(t, 15)}
-    />
-  );
-  const panField = (
-    <FormInput
-      control={control}
-      name="pan"
-      label={need.pan ? 'PAN number *' : 'PAN number'}
-      hint={taxIdRule === 'EITHER' ? (gstin ? 'Optional with GST' : 'Required if you have no GST') : need.pan ? 'Required' : 'Optional'}
-      icon={IdCard}
-      placeholder="ABCPE1234F"
-      autoCapitalize="characters"
-      autoCorrect={false}
-      maxLength={10}
-      clean={(t) => upperAlnum(t, 10)}
     />
   );
 
@@ -230,13 +176,6 @@ export default function Register() {
         <SectionTitle step={step++} title="I want to join as" />
         <ChoiceCards options={ROLES} value={role} onChange={pickRole} />
         {role === 'SELLER' || role === 'DELIVERY' ? <WhyWeAsk role={role} /> : null}
-
-        {role === 'BUYER' ? (
-          <View className="mt-5 gap-5">
-            <GoogleButton onPress={onGoogle} loading={googleLoading} />
-            <OrDivider label="or sign up with email" />
-          </View>
-        ) : null}
 
         <SectionTitle step={step++} title="Your details" />
         <View className="gap-5">
@@ -330,16 +269,9 @@ export default function Register() {
                     maxLength={300}
                   />
                 </>
-              ) : taxIdRule === 'PAN_REQUIRED' ? (
-                <>
-                  {panField}
-                  {gstField}
-                </>
               ) : (
-                <>
-                  {gstField}
-                  {panField}
-                </>
+                // Sellers: only an optional GST number (no PAN) — same as the website.
+                gstField
               )}
             </View>
           </>

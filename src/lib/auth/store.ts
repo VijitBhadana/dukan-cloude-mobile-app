@@ -5,7 +5,7 @@
 
 import * as SecureStore from 'expo-secure-store';
 import { create } from 'zustand';
-import { ApiError, configureApiAuth } from '../api/client';
+import { configureApiAuth } from '../api/client';
 import { api, type LoginResponse } from '../api/endpoints';
 import { registerPushToken, unregisterPushToken } from '../push';
 import { getGoogleIdToken, signOutOfGoogle } from './google';
@@ -84,11 +84,9 @@ export const useAuth = create<AuthState>((set, get) => ({
     try {
       res = await api.auth.google(idToken);
     } catch (err) {
+      // Google only opens an account that already exists (NO_ACCOUNT / SIGNUP_NOT_FINISHED
+      // come back as ApiError codes) — sign out of Google so the next try can pick another one.
       await signOutOfGoogle();
-      // The live server gets this endpoint with the backend update.
-      if (err instanceof ApiError && err.status === 404) {
-        throw new ApiError(404, 'Google login will work after the server update. Please use email and password for now.');
-      }
       throw err;
     }
     await get().setSession(res);

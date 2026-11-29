@@ -1,5 +1,5 @@
 // Same checks as the website's sign-up form (frontend/lib/seller-kyc.ts + lib/delivery.ts),
-// so a mistyped Aadhaar / GST / PAN / licence is caught before submitting.
+// so a mistyped Aadhaar / GST / licence is caught before submitting.
 // The backend checks everything again.
 
 const VERHOEFF_D = [
@@ -56,26 +56,6 @@ export function isValidGstin(gstin: string) {
   return GSTIN_CHARS[(36 - (sum % 36)) % 36] === gstin[14];
 }
 
-const PAN_HOLDER_TYPES = 'ABCFGHJLPT';
-
-export function isValidPan(pan: string) {
-  return /^[A-Z]{5}\d{4}[A-Z]$/.test(pan) && PAN_HOLDER_TYPES.includes(pan[3]) && pan.slice(5, 9) !== '0000';
-}
-
-/** Why this PAN can't be accepted for this seller, or null if it's fine. */
-export function panProblem(pan: string, name: string, gstin: string) {
-  if (!isValidPan(pan)) return 'This is not a valid PAN — it looks like "ABCPE1234F" on your PAN card.';
-  if (gstin.length === 15 && gstin.slice(2, 12) !== pan) return 'This PAN does not match your GST number.';
-  const words = name.toUpperCase().split(/[^A-Z]+/).filter(Boolean);
-  if (pan[3] === 'P' && words.length > 1 && !words.some((w) => w[0] === pan[4])) {
-    return `The 5th letter of a personal PAN is your surname's first letter — it doesn't match "${name.trim()}".`;
-  }
-  return null;
-}
-
-export type SellerTaxIdRule = 'EITHER' | 'BOTH_OPTIONAL' | 'BOTH_REQUIRED' | 'GST_REQUIRED' | 'PAN_REQUIRED';
-export const DEFAULT_TAX_ID_RULE: SellerTaxIdRule = 'EITHER';
-
 export const VEHICLE_TYPES = [
   { value: 'BIKE', label: 'Motorcycle' },
   { value: 'SCOOTER', label: 'Scooter' },
@@ -93,6 +73,6 @@ export function isValidVehicleNumber(value: string) {
   return /^[A-Z]{2}\d{1,2}[A-Z]{0,3}\d{1,4}$/.test(value) || /^\d{2}BH\d{4}[A-Z]{1,2}$/.test(value);
 }
 
-/** Keeps only capital letters and digits — for GST, PAN, licence and vehicle numbers. */
+/** Keeps only capital letters and digits — for GST, licence and vehicle numbers. */
 export const upperAlnum = (value: string, max: number) => value.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, max);
 export const digitsOnly = (value: string, max: number) => value.replace(/\D/g, '').slice(0, max);

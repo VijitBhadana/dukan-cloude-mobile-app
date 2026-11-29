@@ -15,7 +15,9 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useAuth } from '@/lib/auth/store';
+import { useUserLocation } from '@/lib/location/store';
 import { queryClient } from '@/lib/query-client';
+import { useRecentSearches } from '@/lib/recent-searches';
 import { useThemePreference } from '@/lib/theme/preference';
 import { ThemeProvider, useTheme } from '@/lib/theme/theme-provider';
 
@@ -38,6 +40,8 @@ export default function RootLayout() {
   useEffect(() => {
     void useAuth.getState().hydrate();
     void useThemePreference.getState().load();
+    void useUserLocation.getState().load();
+    void useRecentSearches.getState().load();
   }, []);
 
   useEffect(() => {

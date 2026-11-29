@@ -5,7 +5,24 @@
 
 import { apiFetch, toQuery } from './client';
 import type { AuthUser, Profile, Role } from '../auth/types';
-import type { SellerTaxIdRule } from '../kyc';
+import type {
+  Advertisement,
+  BuyerOrder,
+  CartItem,
+  CloudeWithIds,
+  MeFlags,
+  MyListing,
+  ShopOrder,
+  FreshItem,
+  Job,
+  JobDetail,
+  ListingDetail,
+  ListingSummary,
+  Paged,
+  Product,
+  RemoteCloude,
+  WishlistItem,
+} from './types';
 
 type Params = Record<string, string | number | boolean | undefined | null>;
 
@@ -16,7 +33,6 @@ export type ProfileUpdate = { name?: string; city?: string; pincode?: string; av
 export type OrderChannel = 'TAKEAWAY' | 'DELIVERY' | 'DINE_IN' | 'SERVICE' | 'BOOKING';
 export type PaymentMethod = 'ONLINE' | 'COD';
 export type GlowLevel = 'VIVID' | 'SUBTLE' | 'MINIMAL';
-export type { SellerTaxIdRule };
 
 export type RegisterBody = {
   name: string;
@@ -24,10 +40,9 @@ export type RegisterBody = {
   password: string;
   phone?: string;
   role?: Exclude<Role, 'ADMIN'>;
-  // Sellers
+  // Sellers (GST is optional; PAN isn't asked any more — same as the website)
   aadhaar?: string;
   gstin?: string;
-  pan?: string;
   // Delivery partners
   aadhaarImage?: string;
   licenseNumber?: string;
@@ -63,7 +78,7 @@ export const api = {
   },
 
   users: {
-    me: () => apiFetch<Profile>('/users/me'),
+    me: () => apiFetch<Profile & MeFlags>('/users/me'),
     updateMe: (body: ProfileUpdate) => apiFetch<Profile>('/users/me', { method: 'PATCH', body }),
     ackWarning: () => apiFetch('/users/me/ack-warning', { method: 'POST' }),
   },
@@ -82,36 +97,37 @@ export const api = {
 
   settings: {
     theme: () => apiFetch<{ brandColor: string | null; glow: GlowLevel }>('/settings/theme', { anonymous: true }),
-    sellerKyc: () => apiFetch<{ taxIdRule: SellerTaxIdRule }>('/settings/seller-kyc', { anonymous: true }),
   },
 
   cloudes: {
-    list: () => apiFetch('/cloudes', { anonymous: true }),
-    bySlug: (slug: string) => apiFetch(`/cloudes/${slug}`, { anonymous: true }),
+    list: () => apiFetch<RemoteCloude[]>('/cloudes', { anonymous: true }),
+    bySlug: (slug: string) => apiFetch<CloudeWithIds>(`/cloudes/${slug}`, { anonymous: true }),
   },
 
   listings: {
-    list: (params: Params = {}) => apiFetch(`/listings${toQuery(params)}`, { anonymous: true }),
-    byId: (id: string) => apiFetch(`/listings/${id}`, { anonymous: true }),
+    /** Live shops; filters: cloudeSlug, categorySlug, q (title), min/maxPrice, near (city, pincode, lat, lng). */
+    list: (params: Params = {}) => apiFetch<Paged<ListingSummary>>(`/listings${toQuery(params)}`, { anonymous: true }),
+    byId: (id: string) => apiFetch<ListingDetail>(`/listings/${id}`, { anonymous: true }),
     /** Home "Fresh listings near you" — best-rated shops, services and jobs in the area. */
-    fresh: (near: Params = {}, limit = 8) => apiFetch(`/listings/fresh${toQuery({ ...near, limit })}`, { anonymous: true }),
-    create: (body: unknown) => apiFetch('/listings', { method: 'POST', body }),
-    mine: () => apiFetch('/listings/mine'),
+    fresh: (near: Params = {}, limit = 8) =>
+      apiFetch<FreshItem[]>(`/listings/fresh${toQuery({ ...near, limit })}`, { anonymous: true }),
+    create: (body: unknown) => apiFetch<ListingSummary>('/listings', { method: 'POST', body }),
+    mine: () => apiFetch<MyListing[]>('/listings/mine'),
     remove: (id: string) => apiFetch(`/listings/${id}`, { method: 'DELETE' }),
     removeAllMine: () => apiFetch('/listings/mine', { method: 'DELETE' }),
   },
 
   products: {
-    listForShop: (listingId: string) => apiFetch(`/listings/${listingId}/products`, { anonymous: true }),
-    create: (listingId: string, body: unknown) => apiFetch(`/listings/${listingId}/products`, { method: 'POST', body }),
-    update: (id: string, body: unknown) => apiFetch(`/products/${id}`, { method: 'PATCH', body }),
+    listForShop: (listingId: string) => apiFetch<Product[]>(`/listings/${listingId}/products`, { anonymous: true }),
+    create: (listingId: string, body: unknown) => apiFetch<Product>(`/listings/${listingId}/products`, { method: 'POST', body }),
+    update: (id: string, body: unknown) => apiFetch<Product>(`/products/${id}`, { method: 'PATCH', body }),
     remove: (id: string) => apiFetch(`/products/${id}`, { method: 'DELETE' }),
     removeAllForShop: (listingId: string) => apiFetch(`/listings/${listingId}/products`, { method: 'DELETE' }),
   },
 
   jobs: {
-    list: (params: Params = {}) => apiFetch(`/jobs${toQuery(params)}`, { anonymous: true }),
-    byId: (id: string) => apiFetch(`/jobs/${id}`, { anonymous: true }),
+    list: (params: Params = {}) => apiFetch<Paged<Job>>(`/jobs${toQuery(params)}`, { anonymous: true }),
+    byId: (id: string) => apiFetch<JobDetail>(`/jobs/${id}`, { anonymous: true }),
     create: (body: unknown) => apiFetch('/jobs', { method: 'POST', body }),
     mine: () => apiFetch('/jobs/mine'),
     remove: (id: string) => apiFetch(`/jobs/${id}`, { method: 'DELETE' }),
@@ -157,7 +173,7 @@ export const api = {
   },
 
   cart: {
-    list: () => apiFetch('/cart'),
+    list: () => apiFetch<CartItem[]>('/cart'),
     add: (productId: string, quantity = 1, bookingDetails?: Record<string, unknown>) =>
       apiFetch(`/cart/${productId}`, { method: 'POST', body: { quantity, ...(bookingDetails ? { bookingDetails } : {}) } }),
     setQuantity: (productId: string, quantity: number) =>
@@ -173,12 +189,12 @@ export const api = {
       note?: string;
       paymentMethod: PaymentMethod;
     }) => apiFetch('/orders/checkout', { method: 'POST', body }),
-    mine: () => apiFetch('/orders/mine'),
+    mine: () => apiFetch<BuyerOrder[]>('/orders/mine'),
     receive: (orderId: string) => apiFetch(`/orders/${orderId}/receive`, { method: 'POST' }),
     /** Rate the shop a received order came from (1–5 stars); rating again updates it. */
     rate: (orderId: string, body: { rating: number; comment?: string }) =>
       apiFetch(`/reviews/order/${orderId}`, { method: 'POST', body }),
-    shopOrders: (listingId: string) => apiFetch(`/orders/shop/${listingId}`),
+    shopOrders: (listingId: string) => apiFetch<ShopOrder[]>(`/orders/shop/${listingId}`),
     markNoShow: (orderId: string) => apiFetch(`/orders/${orderId}/no-show`, { method: 'POST' }),
   },
 
@@ -201,7 +217,23 @@ export const api = {
 
   advertisements: {
     /** Running ads this buyer / seller hasn't closed yet. */
-    pending: () => apiFetch('/advertisements/pending'),
+    pending: () => apiFetch<Advertisement[]>('/advertisements/pending'),
     markSeen: (ids: string[]) => apiFetch('/advertisements/seen', { method: 'POST', body: { ids } }),
+  },
+
+  /** Saved shops (the backend's wishlist; the website shows a heart but doesn't list them yet). */
+  wishlist: {
+    mine: () => apiFetch<WishlistItem[]>('/wishlist'),
+    add: (listingId: string) => apiFetch(`/wishlist/${listingId}`, { method: 'POST' }),
+    remove: (listingId: string) => apiFetch(`/wishlist/${listingId}`, { method: 'DELETE' }),
+  },
+
+  geo: {
+    /** Coordinates → colony, city, pincode (Ola Maps on the backend; 503 when it can't). */
+    reverse: (lat: number, lng: number) =>
+      apiFetch<{ city: string | null; area: string | null; pincode: string | null }>(
+        `/geo/reverse${toQuery({ lat: lat.toFixed(5), lng: lng.toFixed(5) })}`,
+        { anonymous: true },
+      ),
   },
 };

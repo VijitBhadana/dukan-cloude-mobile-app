@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import { ChevronRight, LogIn, LogOut, Moon, Smartphone, Sun, UserPen, UserPlus } from 'lucide-react-native';
+import { ChevronRight, Heart, LogIn, LogOut, Moon, Smartphone, Sun, UserPen, UserPlus } from 'lucide-react-native';
 import { Alert, Pressable, View } from 'react-native';
 import { cn } from '@/lib/cn';
 import { api } from '@/lib/api/endpoints';
@@ -77,6 +77,17 @@ export function AccountScreen() {
             <Text className="flex-1 font-body-medium text-[15px]">Edit profile</Text>
             <ChevronRight size={18} color={colors['ink-muted']} />
           </Pressable>
+          {user.role === 'BUYER' ? (
+            <Pressable
+              onPress={() => router.push('/wishlist')}
+              accessibilityRole="button"
+              className="flex-row items-center gap-3 border-t border-border px-5 py-4"
+            >
+              <Heart size={18} color={colors.brand} />
+              <Text className="flex-1 font-body-medium text-[15px]">Saved shops</Text>
+              <ChevronRight size={18} color={colors['ink-muted']} />
+            </Pressable>
+          ) : null}
         </Card>
       ) : (
         <Card className="mt-6 gap-3 p-5">

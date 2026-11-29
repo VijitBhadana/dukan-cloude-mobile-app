@@ -22,6 +22,8 @@ export default function Login() {
   const loginWithGoogle = useAuth((s) => s.loginWithGoogle);
   const [error, setError] = useState('');
   const [googleLoading, setGoogleLoading] = useState(false);
+  // Google found no account with that email — accounts are only made with the sign-up form.
+  const [noAccount, setNoAccount] = useState(false);
   const {
     control,
     handleSubmit,
@@ -44,13 +46,16 @@ export default function Login() {
     }
   });
 
+  /** Logs in to the account (buyer, seller or delivery) that already uses this Google email. */
   async function onGoogle() {
     setError('');
+    setNoAccount(false);
     setGoogleLoading(true);
     try {
       const result = await loginWithGoogle();
       if (result) goHome(result.user.role);
     } catch (err) {
+      if (err instanceof ApiError && err.code === 'NO_ACCOUNT') setNoAccount(true);
       setError(err instanceof Error ? err.message : 'Could not log in with Google.');
     } finally {
       setGoogleLoading(false);
@@ -69,6 +74,13 @@ export default function Login() {
         </View>
 
         <GoogleButton onPress={onGoogle} loading={googleLoading} />
+        <MutedText className="mt-2 text-center text-xs">For accounts already created with that Google email.</MutedText>
+        {noAccount ? (
+          <View className="mt-4 gap-3">
+            <ErrorNote message={error} />
+            <Button title="Create an account" variant="outline" onPress={() => router.replace('/(auth)/register')} />
+          </View>
+        ) : null}
         <View className="my-6">
           <OrDivider label="or log in with email" />
         </View>
@@ -124,7 +136,7 @@ export default function Login() {
             </Pressable>
           </View>
 
-          {error ? <ErrorNote message={error} /> : null}
+          {error && !noAccount ? <ErrorNote message={error} /> : null}
           <Button title="Log in" loading={isSubmitting} onPress={() => onSubmit()} />
         </View>
 

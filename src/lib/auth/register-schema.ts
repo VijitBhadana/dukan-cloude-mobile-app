@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { isValidAadhaar, isValidGstin, isValidLicense, isValidVehicleNumber, panProblem, type SellerTaxIdRule } from '../kyc';
+import { isValidAadhaar, isValidGstin, isValidLicense, isValidVehicleNumber } from '../kyc';
 import { emailField, newPasswordField } from './schemas';
 
 export type SignUpRole = 'BUYER' | 'SELLER' | 'DELIVERY';
@@ -12,7 +12,6 @@ const base = z.object({
   password: newPasswordField,
   aadhaar: z.string(),
   gstin: z.string(),
-  pan: z.string(),
   aadhaarImage: z.string(),
   licenseNumber: z.string(),
   licenseImage: z.string(),
@@ -31,7 +30,6 @@ export const emptyRegisterForm: RegisterForm = {
   password: '',
   aadhaar: '',
   gstin: '',
-  pan: '',
   aadhaarImage: '',
   licenseNumber: '',
   licenseImage: '',
@@ -40,16 +38,12 @@ export const emptyRegisterForm: RegisterForm = {
   address: '',
 };
 
-/** Which of GST / PAN is required right now (under EITHER, filling one makes the other optional). */
-export function taxIdRequirement(rule: SellerTaxIdRule, gstin: string, pan: string) {
-  return {
-    gst: rule === 'EITHER' ? !pan : rule === 'BOTH_REQUIRED' || rule === 'GST_REQUIRED',
-    pan: rule === 'EITHER' ? !gstin : rule === 'BOTH_REQUIRED' || rule === 'PAN_REQUIRED',
-  };
-}
-
-/** The website's sign-up checks (frontend/app/register/page.tsx), shown under each field. */
-export function registerSchema(rule: SellerTaxIdRule) {
+/**
+ * The website's sign-up checks (frontend/app/register/page.tsx), shown under each field.
+ * Sellers give their Aadhaar (required) and, if they have one, a GST number — like the
+ * website, there's no PAN and no admin GST / PAN rule any more.
+ */
+export function registerSchema() {
   return base.superRefine((v, ctx) => {
     const add = (path: keyof RegisterForm, message: string) => ctx.addIssue({ code: 'custom', path: [path], message });
     const isSeller = v.role === 'SELLER';
@@ -72,20 +66,10 @@ export function registerSchema(rule: SellerTaxIdRule) {
       if (v.address.trim().length < 10) add('address', 'Please enter your full address.');
     }
 
-    if (isSeller) {
-      const need = taxIdRequirement(rule, v.gstin, v.pan);
-      if (rule === 'EITHER' && !v.gstin && !v.pan) add('gstin', "Enter your GST number — or your PAN below if you don't have GST.");
-      else {
-        if (need.gst && !v.gstin) add('gstin', 'Please enter your GST number.');
-        if (need.pan && !v.pan) add('pan', 'Please enter your PAN number.');
-      }
-      if (v.gstin && v.gstin.length !== 15) add('gstin', `GST number must be exactly 15 characters — you entered ${v.gstin.length}.`);
-      else if (v.gstin && !isValidGstin(v.gstin)) add('gstin', 'This GST number is not valid. Please check it against your GST certificate.');
-      if (v.pan && v.pan.length !== 10) add('pan', `PAN must be exactly 10 characters — you entered ${v.pan.length}.`);
-      else if (v.pan) {
-        const problem = panProblem(v.pan, v.name, v.gstin);
-        if (problem) add('pan', problem);
-      }
+    // GST is optional — checked only when given.
+    if (isSeller && v.gstin) {
+      if (v.gstin.length !== 15) add('gstin', `GST number must be exactly 15 characters — you entered ${v.gstin.length}.`);
+      else if (!isValidGstin(v.gstin)) add('gstin', 'This GST number is not valid. Please check it against your GST certificate.');
     }
   });
 }

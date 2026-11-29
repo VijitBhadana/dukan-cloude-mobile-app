@@ -45,6 +45,24 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     predictiveBackGestureEnabled: false,
     ...(exists(androidFirebase) ? { googleServicesFile: androidFirebase } : {}),
     permissions: ['ACCESS_COARSE_LOCATION', 'ACCESS_FINE_LOCATION', 'CAMERA'],
+    // Website links to a shop, Cloude or job open the same screen in the app. Android only
+    // trusts this once https://dukancloude.com/.well-known/assetlinks.json lists the app's
+    // release signing key — until then these links keep opening in the browser.
+    intentFilters: [
+      {
+        action: 'VIEW',
+        autoVerify: true,
+        data: [
+          { scheme: 'https', host: 'dukancloude.com', pathPrefix: '/listing/' },
+          { scheme: 'https', host: 'dukancloude.com', pathPrefix: '/cloudes/' },
+          { scheme: 'https', host: 'dukancloude.com', pathPrefix: '/jobs/' },
+          { scheme: 'https', host: 'www.dukancloude.com', pathPrefix: '/listing/' },
+          { scheme: 'https', host: 'www.dukancloude.com', pathPrefix: '/cloudes/' },
+          { scheme: 'https', host: 'www.dukancloude.com', pathPrefix: '/jobs/' },
+        ],
+        category: ['BROWSABLE', 'DEFAULT'],
+      },
+    ],
   },
   web: {
     favicon: './assets/favicon.png',
